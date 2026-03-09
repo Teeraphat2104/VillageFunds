@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Member;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class MemberController extends Controller
 {
@@ -12,6 +13,12 @@ class MemberController extends Controller
      */
     public function index()
     {
+        $user = Auth::user();
+        
+        if ($user->user_type === 'member') {
+            return response()->json(Member::where('user_id', $user->id)->get());
+        }
+
         return response()->json(Member::all());
     }
 
@@ -26,7 +33,8 @@ class MemberController extends Controller
             'phone' => 'nullable|string',
             'address' => 'nullable|string',
             'join_date' => 'required|date',
-            'status' => 'in:active,inactive'
+            'status' => 'in:active,inactive',
+            'user_id' => 'nullable|exists:users,id'
         ]);
 
         $member = Member::create($validated);
@@ -42,6 +50,12 @@ class MemberController extends Controller
         if (!$member) {
             return response()->json(['message' => 'Member not found'], 404);
         }
+
+        // Security check for members
+        if (Auth::user()->user_type === 'member' && $member->user_id !== Auth::id()) {
+            return response()->json(['message' => 'Unauthorized'], 403);
+        }
+
         return response()->json($member);
     }
 
@@ -53,6 +67,10 @@ class MemberController extends Controller
         $member = Member::find($id);
         if (!$member) return response()->json(['message' => 'Not found'], 404);
 
+        if (Auth::user()->user_type === 'member' && $member->user_id !== Auth::id()) {
+            return response()->json(['message' => 'Unauthorized'], 403);
+        }
+
         $member->update($request->all());
         return response()->json($member);
     }
@@ -62,6 +80,10 @@ class MemberController extends Controller
      */
     public function destroy(string $id)
     {
+        if (Auth::user()->user_type === 'member') {
+            return response()->json(['message' => 'Unauthorized'], 403);
+        }
+        
         Member::destroy($id);
         return response()->json(['message' => 'Deleted']);
     }

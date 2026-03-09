@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Saving;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class SavingController extends Controller
 {
@@ -12,6 +13,19 @@ class SavingController extends Controller
      */
     public function index()
     {
+        $user = Auth::user();
+
+        if ($user->user_type === 'member') {
+            return response()->json(
+                Saving::with('member')
+                    ->whereHas('member', function($query) use ($user) {
+                        $query->where('user_id', $user->id);
+                    })
+                    ->latest()
+                    ->get()
+            );
+        }
+
         return response()->json(Saving::with('member')->latest()->get());
     }
 
@@ -20,6 +34,11 @@ class SavingController extends Controller
      */
     public function store(Request $request)
     {
+        // Only staff can directly record a deposit
+        if (Auth::user()->user_type === 'member') {
+            return response()->json(['message' => 'Unauthorized. Please upload a slip instead.'], 403);
+        }
+
         $validated = $request->validate([
             'member_id' => 'required|exists:members,id',
             'amount' => 'required|numeric|min:1',
@@ -37,7 +56,14 @@ class SavingController extends Controller
      */
     public function show(string $id)
     {
-        return response()->json(Saving::find($id));
+        $saving = Saving::with('member')->find($id);
+        if (!$saving) return response()->json(['message' => 'Not found'], 404);
+
+        if (Auth::user()->user_type === 'member' && $saving->member->user_id !== Auth::id()) {
+            return response()->json(['message' => 'Unauthorized'], 403);
+        }
+
+        return response()->json($saving);
     }
 
     /**
@@ -45,7 +71,10 @@ class SavingController extends Controller
      */
     public function update(Request $request, string $id)
     {
-        // Typically transactional data shouldn't be edited directly, but allowing for correction
+        if (Auth::user()->user_type === 'member') {
+            return response()->json(['message' => 'Unauthorized'], 403);
+        }
+
         $saving = Saving::find($id);
         if (!$saving) return response()->json(['message' => 'Not found'], 404);
 
@@ -58,6 +87,10 @@ class SavingController extends Controller
      */
     public function destroy(string $id)
     {
+        if (Auth::user()->user_type === 'member') {
+            return response()->json(['message' => 'Unauthorized'], 403);
+        }
+
         Saving::destroy($id);
         return response()->json(['message' => 'Deleted']);
     }
